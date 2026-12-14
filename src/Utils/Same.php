@@ -26,7 +26,7 @@ use Mcustiel\Phiremock\Domain\Condition\Matchers\JsonEquals;
 use Mcustiel\Phiremock\Domain\Condition\Matchers\MatcherFactory;
 use Mcustiel\Phiremock\Domain\Condition\Matchers\RegExp;
 
-class Is
+class IsSame
 {
     public static function equalTo($value): Equals
     {
