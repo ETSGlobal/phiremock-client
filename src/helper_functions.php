@@ -1,6 +1,4 @@
 <?php
-
-
 /**
  * This file is part of Phiremock.
  *
@@ -24,7 +22,7 @@ use Mcustiel\Phiremock\Client\Utils\A;
 use Mcustiel\Phiremock\Client\Utils\ConditionsBuilder;
 use Mcustiel\Phiremock\Client\Utils\ExpectationBuilder;
 use Mcustiel\Phiremock\Client\Utils\HttpResponseBuilder;
-use Mcustiel\Phiremock\Client\Utils\IsSame;
+use Mcustiel\Phiremock\Client\Utils\Equal;
 use Mcustiel\Phiremock\Client\Utils\Proxy;
 use Mcustiel\Phiremock\Client\Utils\ProxyResponseBuilder;
 use Mcustiel\Phiremock\Client\Utils\Respond;
@@ -34,8 +32,6 @@ use Mcustiel\Phiremock\Domain\Condition\Matchers\Equals;
 use Mcustiel\Phiremock\Domain\Condition\Matchers\JsonContains;
 use Mcustiel\Phiremock\Domain\Condition\Matchers\JsonEquals;
 use Mcustiel\Phiremock\Domain\Condition\Matchers\RegExp;
-
-var_dump('ok');exit;
 
 // ConditionBuilder creators
 
@@ -106,37 +102,32 @@ function queryRequest(): ConditionsBuilder
 
 function isEqualTo($value): Equals
 {
-    return IsSame::equalTo($value);
+    return Equal::equalTo($value);
 }
 
 function isSameStringAs(string $value): CaseInsensitiveEquals
 {
-    return IsSame::sameStringAs($value);
+    return Equal::sameStringAs($value);
 }
 
 function matchesRegex(string $value): RegExp
 {
-    return IsSame::matching($value);
+    return Equal::matching($value);
 }
 
 function isSameJsonAs($value): JsonEquals
 {
-    return IsSame::sameJsonObjectAs($value);
+    return Equal::sameJsonObjectAs($value);
 }
 
 function jsonContains($value): JsonContains
 {
-    return IsSame::containingJson($value);
-}
-
-function jsonContains($value): JsonContains
-{
-    return Is::containingJson($value);
+    return Equal::containingJson($value);
 }
 
 function contains(string $value): Contains
 {
-    return Is::containing($value);
+    return Equal::containing($value);
 }
 
 // ResponseBuilder creators
