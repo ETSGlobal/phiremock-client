@@ -36,6 +36,7 @@ use Mcustiel\Phiremock\Domain\Http\MethodsEnum;
 use Mcustiel\Phiremock\Client\Utils\ConditionsBuilder;
 use function Mcustiel\Phiremock\Client\postRequest;
 use function Mcustiel\Phiremock\Client\isSameJsonAs;
+use function Mcustiel\Phiremock\Client\jsonContains;
 
 class ExpectationCreationCest
 {
@@ -108,7 +109,7 @@ class ExpectationCreationCest
         $this->_getPhiremockClient()->createExpectation(
             Phiremock::on(
                 postRequest()->andUrl(isEqualTo('/some/path'))
-                ->andBody(isSameJsonAs(['whatIs' => 42.0]))
+                    ->andBody(isSameJsonAs(['whatIs' => 42.0]))
             )->thenRespond(418, 'Is the answer to the Ultimate Question of Life, The Universe, and Everything')
         );
 
@@ -116,6 +117,72 @@ class ExpectationCreationCest
         $I->seeResponseCodeIs(404);
         $I->sendPost('/some/path', json_encode(['whatIs' => 42.0], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_PRESERVE_ZERO_FRACTION));
         $I->seeResponseCodeIs(418);
+    }
+
+    public function createsExpectationUsingJsonContains(\ApiTester $I)
+    {
+        $this->_getPhiremockClient()->createExpectation(
+            Phiremock::on(
+                postRequest()
+                    ->andUrl(isEqualTo('/some/path'))
+                    ->andBody(jsonContains(['user' => ['roles' => ['admin' => true]]]))
+            )->thenRespond(418, 'Is the answer to the Ultimate Question of Life, The Universe, and Everything')
+        );
+
+        $expectations = $this->_getPhiremockClient()->listExpectations();
+        $I->assertCount(1, $expectations);
+        $expectation = $expectations[0];
+
+        $I->assertTrue($expectation->getRequest()->hasBody());
+        $I->assertSame(
+            MatchersEnum::JSON_CONTAINS,
+            $expectation->getRequest()->getBody()->getMatcher()->getName()
+        );
+        $I->assertSame(
+            ['user' => ['roles' => ['admin' => true]]],
+            json_decode($expectation->getRequest()->getBody()->getValue()->asString(), true)
+        );
+
+        $I->sendPost('/some/path', json_encode([
+            'user' => [
+                'id' => '123',
+                'roles' => ['admin' => true, 'editor' => true],
+            ],
+        ]));
+        $I->seeResponseCodeIs(418);
+        $I->seeResponseEquals('Is the answer to the Ultimate Question of Life, The Universe, and Everything');
+
+        $I->sendPost('/some/path', json_encode([
+            'user' => [
+                'id' => '123',
+                'roles' => ['editor' => true],
+            ],
+        ]));
+        $I->seeResponseCodeIs(404);
+    }
+
+    public function createsExpectationWithJsonBody(\ApiTester $I)
+    {
+        $this->_getPhiremockClient()->createExpectation(
+            Phiremock::on(getRequest('/api/users/1'))
+                ->then(
+                    Respond::withStatusCode(200)
+                        ->andJsonBody(['id' => 1, 'name' => 'potato'])
+                        ->andHeader('Content-Type', 'application/json')
+                )
+        );
+
+        $expectations = $this->_getPhiremockClient()->listExpectations();
+        $I->assertCount(1, $expectations);
+        $expectation = $expectations[0];
+        $I->assertSame(
+            '{"id":1,"name":"potato"}',
+            $expectation->getResponse()->getBody()->asString()
+        );
+
+        $I->sendGET('/api/users/1');
+        $I->seeResponseCodeIs(200);
+        $I->seeResponseEquals('{"id":1,"name":"potato"}');
     }
 
     public function createsCatchAllExpectation(\ApiTester $I)
@@ -146,6 +213,93 @@ class ExpectationCreationCest
         $I->seeResponseEquals('Is the answer to the Ultimate Question of Life, The Universe, and Everything');
     }
 
+    public function createsExpectationWithJsonPath(ApiTester $I)
+    {
+        $this->_getPhiremockClient()->createExpectation(
+            Phiremock::on(
+                postRequest()
+                    ->andUrl(isEqualTo('/some/path'))
+                    ->andJsonPath('user.id', isEqualTo('123'))
+            )->thenRespond(418, 'Is the answer to the Ultimate Question of Life, The Universe, and Everything')
+        );
+
+        // Send request without matching jsonPath - should get 404
+        $I->sendPost('/some/path', ['whatIs' => 42]);
+        $I->seeResponseCodeIs(404);
+
+        // Send request with matching jsonPath - should get 418
+        $I->sendPost('/some/path', json_encode(['user' => ['id' => '123']]));
+        $I->seeResponseCodeIs(418);
+        $I->seeResponseEquals('Is the answer to the Ultimate Question of Life, The Universe, and Everything');
+    }
+
+    public function createsExpectationWithMultipleJsonPaths(\ApiTester $I)
+    {
+        $this->_getPhiremockClient()->createExpectation(
+            Phiremock::on(
+                postRequest()
+                    ->andUrl(isEqualTo('/some/path'))
+                    ->andJsonPath('user.id', isEqualTo('123'))
+                    ->andJsonPath('user.name', contains('John'))
+                    ->andJsonPath('user.age', isEqualTo('30'))
+            )->thenRespond(418, 'Is the answer to the Ultimate Question of Life, The Universe, and Everything')
+        );
+
+        $expectations = $this->_getPhiremockClient()->listExpectations();
+        $I->assertCount(1, $expectations);
+        $expectation = $expectations[0];
+
+        $I->assertSame('2', $expectation->getVersion()->asString());
+        $I->assertTrue($expectation->getRequest()->hasJsonPath());
+
+        $jsonPaths = $expectation->getRequest()->getJsonPath();
+        $I->assertCount(3, $jsonPaths);
+
+        $pathsArray = [];
+        foreach ($jsonPaths as $name => $condition) {
+            $pathsArray[$name->asString()] = [
+                'matcher' => $condition->getMatcher()->getName(),
+                'value' => $condition->getValue()->asString()
+            ];
+        }
+
+        $I->assertEquals([
+            'user.id' => [
+                'matcher' => 'isEqualTo',
+                'value' => '123'
+            ],
+            'user.name' => [
+                'matcher' => 'contains',
+                'value' => 'John'
+            ],
+            'user.age' => [
+                'matcher' => 'isEqualTo',
+                'value' => '30'
+            ]
+        ], $pathsArray);
+
+        // Проверяем что запрос с соответствующими значениями проходит
+        $I->sendPost('/some/path', json_encode([
+            'user' => [
+                'id' => '123',
+                'name' => 'John Doe',
+                'age' => '30'
+            ]
+        ]));
+        $I->seeResponseCodeIs(418);
+        $I->seeResponseEquals('Is the answer to the Ultimate Question of Life, The Universe, and Everything');
+
+        // Проверяем что запрос с неверными значениями не проходит
+        $I->sendPost('/some/path', json_encode([
+            'user' => [
+                'id' => '124',
+                'name' => 'Jane Doe',
+                'age' => '25'
+            ]
+        ]));
+        $I->seeResponseCodeIs(404);
+    }
+
     private function assertExpectationWasCorrectlyCreated(ApiTester $I, array $expectations)
     {
         $I->assertCount(1, $expectations);
@@ -170,6 +324,20 @@ class ExpectationCreationCest
         $I->assertSame('name', $expectation->getRequest()->getFormFields()->key()->asString());
         $I->assertSame(MatchersEnum::EQUAL_TO, $expectation->getRequest()->getFormFields()->current()->getMatcher()->getName());
         $I->assertSame('potato', $expectation->getRequest()->getFormFields()->current()->getValue()->get());
+
+        // Add jsonPath assertions if needed
+        if ($expectation->getRequest()->hasJsonPath()) {
+            $jsonPaths = $expectation->getRequest()->getJsonPath();
+            $jsonPathArray = iterator_to_array($jsonPaths);
+
+            foreach ($jsonPathArray as $pathName => $pathCondition) {
+                // Проверяем что путь и значение соответствуют ожидаемым
+                if ($pathName->asString() === 'user.id') {
+                    $I->assertSame(MatchersEnum::EQUAL_TO, $pathCondition->getMatcher()->getName());
+                    $I->assertSame('123', $pathCondition->getValue()->asString());
+                }
+            }
+        }
 
         /** @var \Mcustiel\Phiremock\Domain\HttpResponse $response */
         $response = $expectation->getResponse();

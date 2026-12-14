@@ -19,6 +19,7 @@
 namespace Mcustiel\Phiremock\Client;
 
 use Exception;
+use InvalidArgumentException;
 use Mcustiel\Phiremock\Client\Connection\Host;
 use Mcustiel\Phiremock\Client\Connection\Port;
 use Mcustiel\Phiremock\Client\Connection\Scheme;
@@ -41,38 +42,37 @@ class Factory
         return new static(new PhiremockFactory());
     }
 
-    /** @throws Exception */
-    public function createPhiremockClient(Host $host, Port $port, ?Scheme $scheme = null): Phiremock
+    /**
+     * @throws Exception
+     * @throws InvalidArgumentException
+     */
+    public function createPhiremockClient(string $host, int $port, string $scheme = Scheme::HTTP): Phiremock
     {
         return new Phiremock(
-            $host,
-            $port,
+            new Host($host),
+            new Port($port),
             $this->createRemoteConnection(),
             $this->phiremockFactory->createV2UtilsFactory()->createExpectationToArrayConverter(),
             $this->phiremockFactory->createV2UtilsFactory()->createArrayToExpectationConverter(),
             $this->phiremockFactory->createV2UtilsFactory()->createScenarioStateInfoToArrayConverter(),
-            $scheme
+            new Scheme($scheme)
         );
     }
 
-    public function createSecurePhiremockClient(Host $host, Port $port): Phiremock
+    /**
+     * @throws Exception
+     * @throws InvalidArgumentException
+     */
+    public function createSecurePhiremockClient(string $host, int $port): Phiremock
     {
-        return new Phiremock(
-            $host,
-            $port,
-            $this->createRemoteConnection(),
-            $this->phiremockFactory->createV2UtilsFactory()->createExpectationToArrayConverter(),
-            $this->phiremockFactory->createV2UtilsFactory()->createArrayToExpectationConverter(),
-            $this->phiremockFactory->createV2UtilsFactory()->createScenarioStateInfoToArrayConverter(),
-            Scheme::createHttps()
-        );
+        return $this->createPhiremockClient($host, $port, Scheme::HTTPS);
     }
 
     /** @throws Exception */
     public function createRemoteConnection(): ClientInterface
     {
         if (!class_exists('\GuzzleHttp\Client', true)) {
-            throw new Exception('A default http client implementation is needed. ' . 'Please extend the factory to return a PSR18-compatible HttpClient or install Guzzle Http Client v6');
+            throw new Exception('A default HTTP client implementation is needed. ' . 'Please extend the factory to return a PSR-18-compatible client or install Guzzle HTTP Client v8');
         }
         return new GuzzlePsr18Client();
     }
